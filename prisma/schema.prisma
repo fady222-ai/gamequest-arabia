@@ -1,0 +1,173 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Game ──────────────────────────────────────────────────────────
+model Game {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  nameAr    String
+  isActive  Boolean   @default(true)
+  maps      GameMap[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// ── GameMap ───────────────────────────────────────────────────────
+// كل لعبة ممكن يكون عندها خريطة واحدة أو أكتر
+// مثال: Elden Ring → overworld + underground
+// مسار التايلز: /tiles/{game.slug}/{gameMap.slug}/{z}/{x}/{y}.jpg
+model GameMap {
+  id            String   @id @default(cuid())
+  game          Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  gameId        String
+  nameAr        String   // "لوس سانتوس" / "السطح" / "تحت الأرض"
+  slug          String   // "main" / "overworld" / "underground"
+  order         Int      @default(0)
+  maxNativeZoom Int      @default(4)
+  tileSize      Int      @default(256)
+  width         Int      @default(2048)
+  height        Int      @default(2048)
+  markers       Marker[]
+  importRuns    ImportRun[]
+  importedItems ImportedMarker[]
+  createdAt     DateTime @default(now())
+
+  @@unique([gameId, slug])
+  @@index([gameId])
+}
+
+// ── Marker ────────────────────────────────────────────────────────
+model Marker {
+  id            String       @id @default(cuid())
+  gameMap       GameMap      @relation(fields: [gameMapId], references: [id], onDelete: Cascade)
+  gameMapId     String
+  titleAr       String
+  titleEn       String?
+  descriptionAr String?
+  lat           Float
+  lng           Float
+  type          MarkerType
+  character     String?
+  difficulty    Difficulty?
+  videoUrl      String?
+  progress      UserProgress[]
+  createdAt     DateTime     @default(now())
+
+  @@index([gameMapId])
+  @@index([type])
+}
+
+// ── User + Progress ───────────────────────────────────────────────
+model User {
+  id        String         @id @default(cuid())
+  email     String         @unique
+  name      String?
+  progress  UserProgress[]
+  createdAt DateTime       @default(now())
+}
+
+model UserProgress {
+  id          String    @id @default(cuid())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  marker      Marker    @relation(fields: [markerId], references: [id], onDelete: Cascade)
+  markerId    String
+  isCompleted Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, markerId])
+  @@index([userId])
+}
+
+// ── Admin auth ────────────────────────────────────────────────────
+// حساب إدارة واحد أو أكتر — بديل عن مفتاح سري ثابت في متغيرات البيئة.
+// أول حساب بيتعمل من صفحة /admin/setup (تقفل نفسها تلقائيًا بعد أول استخدام).
+model AdminUser {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+// ── Import pipeline ───────────────────────────────────────────────
+// كل عملية سحب بيانات (تشغيلة واحدة لأداة معينة) بتتسجل هنا.
+// كل عنصر جابته الأداة بيتخزن كـ ImportedMarker "معلّق" لحد ما حد يراجعه
+// (يحدد مكانه على الخريطة لو ناقص، أو يعدّل النوع، ثم يعتمده) فيتحول لـ Marker حقيقي.
+model ImportRun {
+  id         String           @id @default(cuid())
+  gameMap    GameMap          @relation(fields: [gameMapId], references: [id], onDelete: Cascade)
+  gameMapId  String
+  adapter    String           // "fandom" | "mediawiki" | "manual" | ... (اسم الأداة المستخدمة)
+  label      String           // "GTA Wiki — Stunt Jumps"
+  sourceUrl  String?
+  config     Json             // إعدادات الأداة (domain, mapName, category...)
+  itemsFound Int              @default(0)
+  status     ImportRunStatus  @default(RUNNING)
+  errorMsg   String?
+  items      ImportedMarker[]
+  createdAt  DateTime         @default(now())
+
+  @@index([gameMapId])
+}
+
+model ImportedMarker {
+  id            String       @id @default(cuid())
+  importRun     ImportRun    @relation(fields: [importRunId], references: [id], onDelete: Cascade)
+  importRunId   String
+  gameMap       GameMap      @relation(fields: [gameMapId], references: [id], onDelete: Cascade)
+  gameMapId     String
+
+  titleEn       String       // العنوان الخام من المصدر (عادة إنجليزي)
+  titleAr       String?      // ترجمة اختيارية — تتملى وقت المراجعة
+  descriptionEn String?
+  descriptionAr String?
+  sourceUrl     String?
+
+  hasCoords     Boolean      @default(false)
+  lat           Float?       // إحداثيات جاهزة (لو المصدر بيوفرها) بنظامنا 0-2048
+  lng           Float?
+  suggestedType MarkerType?  // تخمين الأداة لنوع الهدف — قابل للتعديل وقت المراجعة
+
+  status        ImportStatus @default(PENDING)
+  createdAt     DateTime     @default(now())
+
+  @@index([importRunId])
+  @@index([gameMapId])
+  @@index([status])
+}
+
+enum ImportRunStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum ImportStatus {
+  PENDING   // لسه محتاج مراجعة (تحديد مكان أو تأكيد)
+  IMPORTED  // اتحول لـ Marker حقيقي
+  REJECTED  // اتجاهل
+}
+
+enum MarkerType {
+  STORY
+  SIDE
+  HEIST
+  WEAPON
+  CAR
+  TREASURE
+  EASTER_EGG
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}

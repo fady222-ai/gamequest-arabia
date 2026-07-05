@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+
+body {
+  font-family: 'Cairo', sans-serif;
+  @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50;
+  transition: background-color .2s ease, color .2s ease;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { @apply bg-zinc-100 dark:bg-zinc-900; }
+::-webkit-scrollbar-thumb { @apply bg-amber-500 rounded-full; }
+
+/* ── Leaflet chrome — themed via plain CSS since Leaflet controls
+   are created outside React and can't use Tailwind's dark: variant ── */
+.leaflet-container {
+  background: #d4d4d8;
+  font-family: 'Cairo', sans-serif;
+  outline: none;
+}
+.dark .leaflet-container { background: #09090b; }
+
+.leaflet-control-zoom a {
+  background: #ffffff !important;
+  color: #d97706 !important;
+  border: 1px solid #e4e4e7 !important;
+}
+.dark .leaflet-control-zoom a {
+  background: #18181b !important;
+  color: #fbbf24 !important;
+  border: 1px solid #27272a !important;
+}
+.leaflet-control-zoom a:hover { filter: brightness(0.96); }
+
+/* ── Selection pulse ring (used inline by marker HTML) ── */
+@keyframes ring {
+  0%   { transform: scale(.8); opacity: .9; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+/* ── Utilities ── */
+.clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
